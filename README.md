@@ -75,7 +75,7 @@ All percentages use traffic-light coloring: green (0–49%), yellow (50–79%), 
 Edit `statusline-command.sh`:
 
 - `BAR_SEGMENTS` — progress bar segments (default: 16)
-- `CACHE_TTL` — API quota refresh interval in seconds (default: 60)
+- `CACHE_TTL` — API quota refresh interval in seconds (default: 300)
 - `pct_color()` — color thresholds
 - `ICON_*` — swap with your preferred Nerd Font glyphs
 
