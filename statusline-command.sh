@@ -165,7 +165,7 @@ fi
 CACHE_DIR="$HOME/.claude/statusline-cache"
 USAGE_CACHE="$CACHE_DIR/usage.dat"
 LOCK_FILE="$CACHE_DIR/usage-update.lock"
-CACHE_TTL=60
+CACHE_TTL=300  # polling every minute gets 429 (retry-after ~140 s)
 
 refresh_usage_cache() {
     if ! mkdir "$LOCK_FILE" 2>/dev/null; then
@@ -174,6 +174,9 @@ refresh_usage_cache() {
         mkdir "$LOCK_FILE" 2>/dev/null || return
     fi
     (
+        # Mark the attempt first: a failed request (429, unexpected response)
+        # then waits a full TTL instead of retrying on every render.
+        [ -f "$USAGE_CACHE" ] && touch "$USAGE_CACHE"
         # Try macOS Keychain first, then fall back to credentials file
         token=$(security find-generic-password -s "Claude Code-credentials" -a "$(whoami)" -w 2>/dev/null | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
         [ -z "$token" ] && token=$(jq -r '.claudeAiOauth.accessToken // empty' "$HOME/.claude/.credentials.json" 2>/dev/null)
@@ -184,7 +187,7 @@ refresh_usage_cache() {
                 https://api.anthropic.com/api/oauth/usage 2>/dev/null)
             if echo "$resp" | jq -e '.five_hour' > /dev/null 2>&1; then
                 echo "$resp" | jq -r '
-                    def to_epoch: split(".")[0] + "Z" | fromdateiso8601;
+                    def to_epoch: .[0:19] + "Z" | fromdateiso8601;  # with or without fractional seconds; offset is +00:00
                     "\(.five_hour.utilization | floor) \(.five_hour.resets_at | to_epoch) \(.seven_day.utilization | floor) \(.seven_day.resets_at | to_epoch)"
                 ' > "$USAGE_CACHE.tmp" 2>/dev/null && mv "$USAGE_CACHE.tmp" "$USAGE_CACHE"
             fi
