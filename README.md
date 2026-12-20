@@ -75,7 +75,7 @@ All percentages use traffic-light coloring: green (0–49%), yellow (50–79%), 
 Edit `statusline-command.sh`:
 
 - `BAR_SEGMENTS` — progress bar segments (default: 16)
-- `CACHE_TTL` — API quota refresh interval in seconds (default: 60)
+- `CACHE_TTL`, `RETRY_AFTER` — when Claude Code does not pass rate limits itself, the quota API is called only if the cached data is older than `CACHE_TTL` (default: 60s) and the last attempt is older than `RETRY_AFTER` (default: 300s)
 - `pct_color()` — color thresholds
 - `ICON_*` — swap with your preferred Nerd Font glyphs
 

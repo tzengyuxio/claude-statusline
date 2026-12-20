@@ -75,7 +75,7 @@ my-project │ main +2 ~1 ?3 │ .venv (3.12) │ NORMAL
 編輯 `statusline-command.sh`：
 
 - `BAR_SEGMENTS` — 進度條格數（預設 16）
-- `CACHE_TTL` — API 配額更新頻率，單位秒（預設 60）
+- `CACHE_TTL`、`RETRY_AFTER` — Claude Code 沒有直接提供用量資料時才會呼叫配額 API，且須快取超過 `CACHE_TTL`（預設 60 秒）、距上次嘗試超過 `RETRY_AFTER`（預設 300 秒）
 - `pct_color()` — 顏色閾值
 - `ICON_*` — 替換為你偏好的 Nerd Font 圖示
 

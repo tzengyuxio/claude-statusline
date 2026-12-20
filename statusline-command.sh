@@ -13,7 +13,12 @@ eval "$(jq -r '
     @sh "cwd=\(.workspace.current_dir // ".")",
     @sh "used_pct=\(.context_window.used_percentage // 0)",
     @sh "cost=\(.cost.total_cost_usd // 0)",
-    @sh "vim_mode=\(.vim.mode // "")"
+    @sh "vim_mode=\(.vim.mode // "")",
+    @sh "rl_line=\(
+        def ep: if type == "number" then floor elif type == "string" then (split(".")[0] | sub("Z$"; "") + "Z" | fromdateiso8601) else 0 end;
+        if .rate_limits.five_hour.used_percentage != null then
+            "\(.rate_limits.five_hour.used_percentage | floor) \(.rate_limits.five_hour.resets_at | ep) \(.rate_limits.seven_day.used_percentage // -1 | floor) \(.rate_limits.seven_day.resets_at | ep)"
+        else "" end)"
 ' <<< "$input")"
 
 dir_name="${cwd##*/}"
@@ -167,6 +172,8 @@ CACHE_DIR="$HOME/.claude/statusline-cache"
 USAGE_CACHE="$CACHE_DIR/usage.dat"
 LOCK_FILE="$CACHE_DIR/usage-update.lock"
 CACHE_TTL=60
+ATTEMPT_FILE="$CACHE_DIR/usage-attempt"
+RETRY_AFTER=300  # back off after a failed fetch (the endpoint rate-limits)
 
 refresh_usage_cache() {
     if ! mkdir "$LOCK_FILE" 2>/dev/null; then
@@ -175,6 +182,7 @@ refresh_usage_cache() {
         mkdir "$LOCK_FILE" 2>/dev/null || return
     fi
     (
+        touch "$ATTEMPT_FILE"
         # Try macOS Keychain first, then fall back to credentials file
         token=$(security find-generic-password -s "Claude Code-credentials" -a "$(whoami)" -w 2>/dev/null | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
         [ -z "$token" ] && token=$(jq -r '.claudeAiOauth.accessToken // empty' "$HOME/.claude/.credentials.json" 2>/dev/null)
@@ -185,8 +193,8 @@ refresh_usage_cache() {
                 https://api.anthropic.com/api/oauth/usage 2>/dev/null)
             if echo "$resp" | jq -e '.five_hour' > /dev/null 2>&1; then
                 echo "$resp" | jq -r '
-                    def to_epoch: split(".")[0] + "Z" | fromdateiso8601;
-                    "\(.five_hour.utilization | floor) \(.five_hour.resets_at | to_epoch) \(.seven_day.utilization | floor) \(.seven_day.resets_at | to_epoch)"
+                    def to_epoch: if . == null then 0 else split(".")[0] | sub("Z$"; "") + "Z" | fromdateiso8601 end;
+                    "\(.five_hour.utilization // -1 | floor) \(.five_hour.resets_at | to_epoch) \(.seven_day.utilization // -1 | floor) \(.seven_day.resets_at | to_epoch)"
                 ' > "$USAGE_CACHE.tmp" 2>/dev/null && mv "$USAGE_CACHE.tmp" "$USAGE_CACHE"
             fi
         fi
@@ -215,17 +223,18 @@ usage_segment() {
     echo "${SEP}${DIM}${label}${RST} ${color}${pct}%${RST} ${DIM}↺ ${reset_str}${RST}"
 }
 
-if [ ! -f "$USAGE_CACHE" ]; then
-    [ -d "$CACHE_DIR" ] || mkdir -p "$CACHE_DIR" 2>/dev/null
-    refresh_usage_cache
+usage_5h="" usage_7d="" pct5h=""
+if [ -n "$rl_line" ]; then
+    # Claude Code passes rate limits on stdin: no API call needed
+    read -r pct5h epoch5h pct7d epoch7d <<< "$rl_line"
 else
+    [ -d "$CACHE_DIR" ] || mkdir -p "$CACHE_DIR" 2>/dev/null
     cache_age=$(( now - $(stat -f%m "$USAGE_CACHE" 2>/dev/null || echo 0) ))
-    [ "$cache_age" -gt "$CACHE_TTL" ] && refresh_usage_cache
+    attempt_age=$(( now - $(stat -f%m "$ATTEMPT_FILE" 2>/dev/null || echo 0) ))
+    [ "$cache_age" -gt "$CACHE_TTL" ] && [ "$attempt_age" -gt "$RETRY_AFTER" ] && refresh_usage_cache
+    [ -f "$USAGE_CACHE" ] && read -r pct5h epoch5h pct7d epoch7d < "$USAGE_CACHE" 2>/dev/null
 fi
-
-usage_5h="" usage_7d=""
-if [ -f "$USAGE_CACHE" ]; then
-    read -r pct5h epoch5h pct7d epoch7d < "$USAGE_CACHE" 2>/dev/null
+if [ -n "$pct5h" ]; then
     if [ -n "$pct5h" ] && [ "$pct5h" != "-1" ]; then
         usage_5h=$(usage_segment "5h" "$pct5h" "$epoch5h")
     fi
