@@ -111,6 +111,7 @@ for ((i = 0; i < empty; i++)); do bar="${bar}▱"; done
 printf -v cost_str '$%.2f' "$cost"
 
 # --- Git info (single git status --porcelain call) ---
+# --no-optional-locks: a cancelled render must not leave .git/index.lock behind.
 git_info=""
 if git -C "$cwd" rev-parse --git-dir > /dev/null 2>&1; then
     branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
@@ -126,7 +127,7 @@ if git -C "$cwd" rev-parse --git-dir > /dev/null 2>&1; then
             [ "$x" != " " ] && [ "$x" != "?" ] && ((staged++))
             [ "$y" != " " ] && ((unstaged++))
         fi
-    done < <(git -C "$cwd" status --porcelain 2>/dev/null)
+    done < <(git --no-optional-locks -C "$cwd" status --porcelain 2>/dev/null)
 
     status=""
     [ "$staged" -gt 0 ] && status="${status} ${GREEN}+${staged}${RST}"
